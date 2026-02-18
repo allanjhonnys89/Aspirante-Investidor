@@ -1,0 +1,8 @@
+{
+  "name": "Aspirante Investidor - Hub Financeiro",
+  "description": "Uma plataforma moderna para consulta de indicadores financeiros (Selic, CDI, IPCA), câmbio, criptoativos e simulador de rentabilidade real e líquida.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}
