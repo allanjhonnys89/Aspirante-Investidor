@@ -32,6 +32,7 @@ export interface HistoricalData {
   selic: number;
   cdi: number;
   period: string;
+  sources?: GroundingSource[];
 }
 
 export interface SimulationResult {

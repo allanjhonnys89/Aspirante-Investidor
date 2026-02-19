@@ -1,23 +1,10 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
-  TrendingUp, 
-  Search, 
-  Calculator, 
-  Globe, 
-  Bitcoin, 
-  ArrowRight,
-  ChevronDown,
-  Info,
-  Calendar,
-  DollarSign,
-  ExternalLink,
-  RefreshCcw,
-  Save,
-  LogOut,
-  User as UserIcon,
-  History as HistoryIcon,
-  Edit2
+  TrendingUp, Search, Calculator, Globe, Bitcoin, 
+  ArrowRight, ChevronDown, Calendar, DollarSign, 
+  ExternalLink, RefreshCcw, Save, LogOut, User as UserIcon, 
+  History as HistoryIcon, Edit2, TrendingDown, Minus
 } from 'lucide-react';
 import Logo from './components/Logo';
 import IndicatorCard from './components/IndicatorCard';
@@ -28,67 +15,53 @@ import { getMarketData, getHistoricalIndicators, getExchangeRates, getCryptoRate
 import { MarketIndicator, Currency, CryptoAsset, HistoricalData, SimulationResult, User, SavedSimulation, SavedSearch } from './types';
 
 const App: React.FC = () => {
-  // Market Data States
+  // Estados de Dados
   const [indicators, setIndicators] = useState<MarketIndicator[]>([]);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [cryptos, setCryptos] = useState<CryptoAsset[]>([]);
-  const [loadingIndicators, setLoadingIndicators] = useState(true);
-  const [loadingExchanges, setLoadingExchanges] = useState(true);
-  const [loadingCryptos, setLoadingCryptos] = useState(true);
+  const [loading, setLoading] = useState({ indicators: true, exchanges: true, cryptos: true });
+  
+  // Selecionados
   const [selectedCurrency, setSelectedCurrency] = useState<Currency | null>(null);
   const [selectedCrypto, setSelectedCrypto] = useState<CryptoAsset | null>(null);
 
-  // Auth & Database States
+  // Usuário e Persistência
   const [user, setUser] = useState<User | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [savedSimulations, setSavedSimulations] = useState<SavedSimulation[]>([]);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
 
-  // Historical Search State
-  const [histMonth, setHistMonth] = useState('01');
-  const [histYear, setHistYear] = useState('2024');
+  // Pesquisa Histórica
+  const [histParams, setHistParams] = useState({ month: '01', year: '2024' });
   const [histData, setHistData] = useState<HistoricalData | null>(null);
   const [histLoading, setHistLoading] = useState(false);
 
-  // Simulator State
-  const [grossRate, setGrossRate] = useState<number>(15);
-  const [periodMonths, setPeriodMonths] = useState<number>(12);
-  const [customIPCA, setCustomIPCA] = useState<number>(4.5);
+  // Simulador
+  const [simParams, setSimParams] = useState({ grossRate: 13.75, months: 12, ipca: 4.5 });
   const [simulation, setSimulation] = useState<SimulationResult | null>(null);
 
-  // Smooth Scroll Helper
   const scrollToSection = (e: React.MouseEvent, id: string) => {
     e.preventDefault();
-    const element = document.getElementById(id);
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  // Load Data from "Database" (LocalStorage)
+  // Carregar dados iniciais (Mock/DB Local)
   useEffect(() => {
     const savedUser = localStorage.getItem('ai_user');
     if (savedUser) {
       const parsedUser = JSON.parse(savedUser);
       setUser(parsedUser);
-      
-      const sims = localStorage.getItem(`ai_sims_${parsedUser.id}`);
-      const searches = localStorage.getItem(`ai_searches_${parsedUser.id}`);
-      if (sims) setSavedSimulations(JSON.parse(sims));
-      if (searches) setSavedSearches(JSON.parse(searches));
+      setSavedSimulations(JSON.parse(localStorage.getItem(`ai_sims_${parsedUser.id}`) || '[]'));
+      setSavedSearches(JSON.parse(localStorage.getItem(`ai_searches_${parsedUser.id}`) || '[]'));
     }
   }, []);
 
   const fetchAllData = useCallback(async () => {
-    setLoadingIndicators(true);
-    setLoadingExchanges(true);
-    setLoadingCryptos(true);
+    setLoading({ indicators: true, exchanges: true, cryptos: true });
 
     const [market, exchanges, crypto] = await Promise.all([
-      getMarketData(),
-      getExchangeRates(),
-      getCryptoRates()
+      getMarketData(), getExchangeRates(), getCryptoRates()
     ]);
 
     if (market.length > 0) {
@@ -96,7 +69,7 @@ const App: React.FC = () => {
       const ipcaItem = market.find(i => i.name.toLowerCase().includes('ipca'));
       if (ipcaItem) {
         const val = parseFloat(ipcaItem.value.replace(/[^\d.,]/g, '').replace(',', '.'));
-        if (!isNaN(val)) setCustomIPCA(val);
+        if (!isNaN(val)) setSimParams(prev => ({ ...prev, ipca: val }));
       }
     }
     
@@ -110,95 +83,50 @@ const App: React.FC = () => {
       setSelectedCrypto(crypto[0]);
     }
 
-    setLoadingIndicators(false);
-    setLoadingExchanges(false);
-    setLoadingCryptos(false);
+    setLoading({ indicators: false, exchanges: false, cryptos: false });
   }, []);
 
+  useEffect(() => { fetchAllData(); }, [fetchAllData]);
+
+  // Cálculo do Simulador
   useEffect(() => {
-    fetchAllData();
-  }, [fetchAllData]);
-
-  const handleSearchHistory = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setHistLoading(true);
-    const data = await getHistoricalIndicators(histMonth, histYear);
-    setHistData(data);
-    
-    if (data && user) {
-      saveSearchToHistory(data);
-    }
-    setHistLoading(false);
-  };
-
-  const saveSearchToHistory = (data: HistoricalData) => {
-    const newSearch: SavedSearch = {
-      id: Math.random().toString(36).substr(2, 9),
-      month: histMonth,
-      year: histYear,
-      data: data,
-      timestamp: Date.now()
-    };
-    const updated = [newSearch, ...savedSearches].slice(0, 10);
-    setSavedSearches(updated);
-    if (user) localStorage.setItem(`ai_searches_${user.id}`, JSON.stringify(updated));
-  };
-
-  const calculateSimulation = useCallback(() => {
     let irRate = 0.225;
-    const days = periodMonths * 30;
+    const days = simParams.months * 30;
     if (days > 720) irRate = 0.15;
     else if (days > 360) irRate = 0.175;
     else if (days > 180) irRate = 0.20;
 
-    const netRate = grossRate * (1 - irRate);
-    const realNetRate = ((1 + (netRate / 100)) / (1 + (customIPCA / 100)) - 1) * 100;
+    const netRate = simParams.grossRate * (1 - irRate);
+    const realNetRate = ((1 + (netRate / 100)) / (1 + (simParams.ipca / 100)) - 1) * 100;
 
     setSimulation({
-      grossRate,
+      grossRate: simParams.grossRate,
       netRate,
       realNetRate,
-      taxAmount: grossRate - netRate,
+      taxAmount: simParams.grossRate - netRate,
       taxRate: irRate * 100,
-      periodMonths,
-      inflationRef: customIPCA
+      periodMonths: simParams.months,
+      inflationRef: simParams.ipca
     });
-  }, [grossRate, periodMonths, customIPCA]);
+  }, [simParams]);
 
-  useEffect(() => {
-    calculateSimulation();
-  }, [calculateSimulation]);
-
-  const handleSaveSimulation = () => {
-    if (!user) {
-      setIsAuthModalOpen(true);
-      return;
+  const handleSearchHistory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setHistLoading(true);
+    const data = await getHistoricalIndicators(histParams.month, histParams.year);
+    if (data) {
+      setHistData(data);
+      if (user) {
+        const newSearch: SavedSearch = {
+          id: Math.random().toString(36).substr(2, 9),
+          ...histParams, data, timestamp: Date.now()
+        };
+        const updated = [newSearch, ...savedSearches].slice(0, 10);
+        setSavedSearches(updated);
+        localStorage.setItem(`ai_searches_${user.id}`, JSON.stringify(updated));
+      }
     }
-    if (!simulation) return;
-
-    const newSim: SavedSimulation = {
-      ...simulation,
-      id: Math.random().toString(36).substr(2, 9),
-      timestamp: Date.now()
-    };
-    const updated = [newSim, ...savedSimulations].slice(0, 10);
-    setSavedSimulations(updated);
-    localStorage.setItem(`ai_sims_${user.id}`, JSON.stringify(updated));
-  };
-
-  const handleAuthSuccess = (userData: User) => {
-    setUser(userData);
-    localStorage.setItem('ai_user', JSON.stringify(userData));
-    // Load data for this user
-    const sims = localStorage.getItem(`ai_sims_${userData.id}`);
-    const searches = localStorage.getItem(`ai_searches_${userData.id}`);
-    setSavedSimulations(sims ? JSON.parse(sims) : []);
-    setSavedSearches(searches ? JSON.parse(searches) : []);
-  };
-
-  const handleUpdateUser = (updatedUser: User) => {
-    setUser(updatedUser);
-    localStorage.setItem('ai_user', JSON.stringify(updatedUser));
+    setHistLoading(false);
   };
 
   const handleLogout = () => {
@@ -209,342 +137,263 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#0f1115] text-gray-100 pb-20 selection:bg-white selection:text-black">
-      {/* Auth & Profile Modals */}
-      <AuthModal 
-        isOpen={isAuthModalOpen} 
-        onClose={() => setIsAuthModalOpen(false)} 
-        onAuthSuccess={handleAuthSuccess}
-      />
-      <ProfileModal
-        isOpen={isProfileModalOpen}
-        onClose={() => setIsProfileModalOpen(false)}
-        user={user}
-        onUpdate={handleUpdateUser}
-      />
+    <div className="min-h-screen pb-24">
+      <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} onAuthSuccess={(u) => {
+        setUser(u);
+        localStorage.setItem('ai_user', JSON.stringify(u));
+        setSavedSimulations(JSON.parse(localStorage.getItem(`ai_sims_${u.id}`) || '[]'));
+        setSavedSearches(JSON.parse(localStorage.getItem(`ai_searches_${u.id}`) || '[]'));
+      }} />
+      <ProfileModal isOpen={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} user={user} onUpdate={u => setUser(u)} />
 
-      {/* Header */}
-      <nav className="sticky top-0 z-50 glass border-b border-white/5 py-4 px-6 md:px-12 flex justify-between items-center">
+      {/* Navbar Otimizada */}
+      <nav className="sticky top-0 z-[60] liquid-glass border-b border-white/5 py-5 px-8 md:px-16 flex justify-between items-center">
         <Logo />
-        <div className="hidden md:flex gap-8 text-sm font-medium">
-          <a href="#dashboard" onClick={(e) => scrollToSection(e, 'dashboard')} className="hover:text-white transition-colors">Dashboard</a>
-          <a href="#history" onClick={(e) => scrollToSection(e, 'history')} className="hover:text-white transition-colors">Histórico</a>
-          <a href="#simulator" onClick={(e) => scrollToSection(e, 'simulator')} className="hover:text-white transition-colors">Simulador</a>
-          {user && <a href="#profile" onClick={(e) => scrollToSection(e, 'profile')} className="hover:text-white transition-colors">Meu Perfil</a>}
+        <div className="hidden lg:flex gap-10 text-[13px] font-semibold tracking-wide uppercase opacity-70">
+          <a href="#dashboard" onClick={e => scrollToSection(e, 'dashboard')} className="hover:opacity-100 hover:text-white transition-all">Painel</a>
+          <a href="#history" onClick={e => scrollToSection(e, 'history')} className="hover:opacity-100 hover:text-white transition-all">Histórico</a>
+          <a href="#simulator" onClick={e => scrollToSection(e, 'simulator')} className="hover:opacity-100 hover:text-white transition-all">Simulador</a>
         </div>
-        <div className="flex items-center gap-4">
-          <button 
-            onClick={fetchAllData}
-            className="p-2 hover:bg-white/5 rounded-full transition-colors opacity-60 hover:opacity-100"
-            title="Atualizar dados do mercado"
-          >
-            <RefreshCcw size={18} className={loadingIndicators ? 'animate-spin' : ''} />
+        
+        <div className="flex items-center gap-6">
+          <button onClick={fetchAllData} className="p-2.5 rounded-full hover:bg-white/5 transition-all opacity-40 hover:opacity-100">
+            <RefreshCcw size={18} className={loading.indicators ? 'animate-spin' : ''} />
           </button>
-          
           {user ? (
-            <div className="relative group/user py-2">
-              <button className="flex items-center gap-3 bg-white/5 hover:bg-white/10 px-4 py-2 rounded-full border border-white/10 transition-all">
-                <div className="w-6 h-6 rounded-full bg-white text-black flex items-center justify-center font-bold text-[10px]">
+            <div className="relative group/profile cursor-pointer">
+              <div className="flex items-center gap-3 liquid-glass px-4 py-2 rounded-full border border-white/10">
+                <div className="w-7 h-7 rounded-full bg-white text-black flex items-center justify-center font-bold text-xs uppercase">
                   {user.name.charAt(0)}
                 </div>
-                <span className="text-sm font-medium hidden sm:inline">{user.name}</span>
+                <span className="text-sm font-bold hidden sm:block">{user.name.split(' ')[0]}</span>
                 <ChevronDown size={14} className="opacity-40" />
-              </button>
-              {/* Dropdown Container */}
-              <div className="absolute right-0 top-full pt-1 w-56 opacity-0 pointer-events-none group-hover/user:opacity-100 group-hover/user:pointer-events-auto transition-all transform translate-y-1 group-hover/user:translate-y-0 z-50">
-                <div className="glass border border-white/10 rounded-2xl p-2 shadow-2xl">
-                  <div className="px-4 py-2 mb-2 border-b border-white/5">
-                    <p className="text-[10px] uppercase font-bold text-gray-500 mb-1">Acesso Logado</p>
-                    <p className="text-xs font-medium text-white truncate">{user.email}</p>
-                  </div>
-                  <button 
-                    onClick={(e) => { 
-                      scrollToSection(e, 'profile');
-                    }} 
-                    className="w-full flex items-center gap-3 px-4 py-3 text-xs text-gray-400 hover:text-white hover:bg-white/5 rounded-xl transition-all"
-                  >
-                    <UserIcon size={14} /> Histórico no Perfil
-                  </button>
-                  <button 
-                    onClick={() => setIsProfileModalOpen(true)} 
-                    className="w-full flex items-center gap-3 px-4 py-3 text-xs text-gray-400 hover:text-white hover:bg-white/5 rounded-xl transition-all"
-                  >
-                    <Edit2 size={14} /> Editar Meus Dados
-                  </button>
-                  <button onClick={handleLogout} className="w-full flex items-center gap-3 px-4 py-3 text-xs text-rose-400 hover:bg-rose-500/10 rounded-xl transition-all">
-                    <LogOut size={14} /> Sair do Sistema
-                  </button>
+              </div>
+              <div className="absolute right-0 top-full mt-2 w-60 opacity-0 group-hover/profile:opacity-100 pointer-events-none group-hover/profile:pointer-events-auto transition-all duration-300">
+                <div className="liquid-glass rounded-2xl p-3 border border-white/10 shadow-2xl overflow-hidden">
+                  <button onClick={() => setIsProfileModalOpen(true)} className="w-full flex items-center gap-3 px-4 py-3 text-xs hover:bg-white/5 rounded-xl transition-all"><UserIcon size={14}/> Meu Perfil</button>
+                  <button onClick={handleLogout} className="w-full flex items-center gap-3 px-4 py-3 text-xs text-rose-400 hover:bg-rose-500/10 rounded-xl transition-all"><LogOut size={14}/> Sair</button>
                 </div>
               </div>
             </div>
           ) : (
-            <button 
-              onClick={() => setIsAuthModalOpen(true)}
-              className="bg-white text-black px-6 py-2.5 rounded-full text-sm font-bold hover:bg-gray-200 transition-all flex items-center gap-2"
-            >
-              Entrar <ArrowRight size={16} />
-            </button>
+            <button onClick={() => setIsAuthModalOpen(true)} className="bg-white text-black px-7 py-3 rounded-full text-xs font-black uppercase tracking-widest hover:scale-105 transition-all active:scale-95">Acessar</button>
           )}
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-6 pt-12">
-        {/* Section 1: Dashboard & Market Info */}
-        <section id="dashboard" className="mb-20 scroll-mt-28">
-          <div className="flex items-center justify-between mb-8">
-            <div className="flex items-center gap-3">
-              <TrendingUp className="text-gray-400" />
-              <h2 className="text-2xl font-montserrat font-bold">Panorama de Mercado</h2>
+      <main className="max-w-7xl mx-auto px-8 pt-16">
+        {/* Dashboard Section */}
+        <section id="dashboard" className="mb-24 scroll-mt-32">
+          <div className="flex items-center gap-4 mb-10">
+            <div className="w-10 h-10 liquid-glass rounded-xl flex items-center justify-center">
+              <TrendingUp size={20} className="text-white/60" />
+            </div>
+            <div>
+              <h2 className="text-3xl font-montserrat font-black tracking-tighter uppercase">Dashboard Financeiro</h2>
+              <p className="text-xs text-white/30 font-bold uppercase tracking-widest">Indicadores em tempo real</p>
             </div>
           </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            {loadingIndicators ? (
-              [1, 2, 3].map(i => <IndicatorCard key={i} indicator={{} as any} loading />)
-            ) : (
-              indicators.map((ind, idx) => (
-                <IndicatorCard key={idx} indicator={ind} />
-              ))
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+            {loading.indicators ? [1,2,3].map(i => <div key={i} className="h-40 liquid-glass rounded-3xl animate-pulse"/>) : (
+              indicators.map((ind, idx) => <IndicatorCard key={idx} indicator={ind} />)
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Câmbio */}
-            <div className="glass p-8 rounded-3xl relative overflow-hidden group">
-              <div className="relative z-10">
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="text-xl font-bold flex items-center gap-2 uppercase tracking-tighter">
-                    <Globe className="text-gray-400" size={20} /> Câmbio
-                  </h3>
-                  {currencies.length > 0 && (
-                    <div className="relative group/menu py-1">
-                      <button className="flex items-center gap-2 text-xs bg-white/5 px-3 py-1 rounded-full border border-white/10 hover:border-white/20 transition-all">
-                        {selectedCurrency?.code || 'USD'} <ChevronDown size={14} />
-                      </button>
-                      <div className="absolute right-0 top-full pt-1 w-48 opacity-0 group-hover/menu:opacity-100 pointer-events-none group-hover/menu:pointer-events-auto transition-all transform translate-y-1 group-hover/menu:translate-y-0 z-20 shadow-2xl">
-                        <div className="glass rounded-xl border border-white/10 overflow-hidden">
-                          {currencies.map(c => (
-                            <button key={c.code} onClick={() => setSelectedCurrency(c)} className="w-full px-4 py-2 text-left text-xs hover:bg-white/10 transition-colors">
-                              {c.code} - {c.name}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="liquid-glass p-10 rounded-[2.5rem] relative group">
+              <div className="flex justify-between items-center mb-8">
+                <h3 className="text-sm font-black uppercase tracking-widest text-white/40 flex items-center gap-2"><Globe size={16}/> Câmbio Comercial</h3>
+                <div className="relative group/curr">
+                  <button className="flex items-center gap-2 text-[10px] font-bold bg-white/5 border border-white/10 px-4 py-2 rounded-full uppercase">
+                    {selectedCurrency?.code || 'USD'} <ChevronDown size={12}/>
+                  </button>
+                  <div className="absolute right-0 top-full mt-2 w-48 opacity-0 group-hover/curr:opacity-100 transition-all z-20">
+                    <div className="liquid-glass rounded-xl border border-white/10 overflow-hidden">
+                      {currencies.map(c => (
+                        <button key={c.code} onClick={() => setSelectedCurrency(c)} className="w-full text-left px-5 py-3 text-[11px] hover:bg-white/10 transition-colors uppercase font-bold">{c.code} - {c.name}</button>
+                      ))}
                     </div>
-                  )}
+                  </div>
                 </div>
-                
-                <div className="flex flex-col">
-                  {loadingExchanges ? (
-                    <div className="h-12 w-48 bg-white/10 animate-pulse rounded"></div>
-                  ) : (
-                    <>
-                      <span className="text-5xl font-black font-montserrat mb-2">
-                        R$ {selectedCurrency?.price.toFixed(3)}
-                      </span>
-                      <p className="text-gray-400 text-sm">Cotação para 1 {selectedCurrency?.code}</p>
-                    </>
-                  )}
-                </div>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-7xl font-montserrat font-black tracking-tighter mb-2">R$ {selectedCurrency?.price.toFixed(3)}</span>
+                <p className="text-xs font-bold text-white/20 uppercase tracking-widest">Base 1 {selectedCurrency?.code}</p>
               </div>
             </div>
 
-            {/* Cripto */}
-            <div className="glass p-8 rounded-3xl relative overflow-hidden group">
-              <div className="relative z-10">
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="text-xl font-bold flex items-center gap-2 uppercase tracking-tighter">
-                    <Bitcoin className="text-gray-400" size={20} /> Criptoativos
-                  </h3>
-                  {cryptos.length > 0 && (
-                    <div className="relative group/menu py-1">
-                      <button className="flex items-center gap-2 text-xs bg-white/5 px-3 py-1 rounded-full border border-white/10 hover:border-white/20 transition-all">
-                        {selectedCrypto?.symbol || 'BTC'} <ChevronDown size={14} />
-                      </button>
-                      <div className="absolute right-0 top-full pt-1 w-48 opacity-0 group-hover/menu:opacity-100 pointer-events-none group-hover/menu:pointer-events-auto transition-all transform translate-y-1 group-hover/menu:translate-y-0 z-20 shadow-2xl">
-                        <div className="glass rounded-xl border border-white/10 overflow-hidden">
-                          {cryptos.map(c => (
-                            <button key={c.id} onClick={() => setSelectedCrypto(c)} className="w-full px-4 py-2 text-left text-xs hover:bg-white/10 transition-colors">
-                              {c.name} ({c.symbol})
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+            <div className="liquid-glass p-10 rounded-[2.5rem] relative group">
+              <div className="flex justify-between items-center mb-8">
+                <h3 className="text-sm font-black uppercase tracking-widest text-white/40 flex items-center gap-2"><Bitcoin size={16}/> Criptoativos</h3>
+                <div className="relative group/crypto">
+                  <button className="flex items-center gap-2 text-[10px] font-bold bg-white/5 border border-white/10 px-4 py-2 rounded-full uppercase">
+                    {selectedCrypto?.symbol || 'BTC'} <ChevronDown size={12}/>
+                  </button>
+                  <div className="absolute right-0 top-full mt-2 w-48 opacity-0 group-hover/crypto:opacity-100 transition-all z-20">
+                    <div className="liquid-glass rounded-xl border border-white/10 overflow-hidden">
+                      {cryptos.map(c => (
+                        <button key={c.id} onClick={() => setSelectedCrypto(c)} className="w-full text-left px-5 py-3 text-[11px] hover:bg-white/10 transition-colors uppercase font-bold">{c.name}</button>
+                      ))}
                     </div>
-                  )}
+                  </div>
                 </div>
-                
-                <div className="flex flex-col">
-                  {loadingCryptos ? (
-                    <div className="h-12 w-48 bg-white/10 animate-pulse rounded"></div>
-                  ) : (
-                    <div className="flex items-baseline gap-3">
-                      <span className="text-5xl font-black font-montserrat mb-2">
-                        $ {selectedCrypto?.price.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                      </span>
-                      <span className={`text-sm font-bold ${selectedCrypto && selectedCrypto.change24h >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {selectedCrypto && selectedCrypto.change24h >= 0 ? '+' : ''}{selectedCrypto?.change24h}%
-                      </span>
-                    </div>
-                  )}
-                </div>
+              </div>
+              <div className="flex items-baseline gap-4">
+                <span className="text-6xl font-montserrat font-black tracking-tighter mb-2">$ {selectedCrypto?.price.toLocaleString('en-US')}</span>
+                <span className={`text-sm font-black ${selectedCrypto && selectedCrypto.change24h >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {selectedCrypto && selectedCrypto.change24h >= 0 ? '+' : ''}{selectedCrypto?.change24h}%
+                </span>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Section 2: Historical Search */}
-        <section id="history" className="mb-20 scroll-mt-28">
-          <div className="flex items-center gap-3 mb-8">
-            <Search className="text-gray-400" />
-            <h2 className="text-2xl font-montserrat font-bold">Consulta Histórica</h2>
+        {/* Historical Search */}
+        <section id="history" className="mb-24 scroll-mt-32">
+          <div className="flex items-center gap-4 mb-10">
+            <div className="w-10 h-10 liquid-glass rounded-xl flex items-center justify-center">
+              <Search size={20} className="text-white/60" />
+            </div>
+            <h2 className="text-3xl font-montserrat font-black tracking-tighter uppercase">Consulta Histórica</h2>
           </div>
-          
-          <div className="glass p-8 rounded-3xl">
-            <form onSubmit={handleSearchHistory} className="flex flex-col md:flex-row gap-4 mb-8">
-              <div className="flex-1">
-                <label className="block text-[10px] uppercase font-bold text-gray-500 mb-2 px-1">Mês</label>
-                <select value={histMonth} onChange={(e) => setHistMonth(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-white/30 transition-all text-sm">
-                  {['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'].map((m, i) => (
-                    <option key={m} value={(i+1).toString().padStart(2, '0')} className="bg-[#1a1c23]">{m}</option>
-                  ))}
+
+          <div className="liquid-glass p-10 rounded-[2.5rem]">
+            <form onSubmit={handleSearchHistory} className="grid grid-cols-1 md:grid-cols-4 gap-6 items-end">
+              <div className="md:col-span-1">
+                <label className="text-[10px] font-black uppercase tracking-widest text-white/30 mb-3 block">Mês Referência</label>
+                <select 
+                  value={histParams.month} 
+                  onChange={e => setHistParams(p => ({...p, month: e.target.value}))}
+                  className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-sm font-bold outline-none focus:border-white/30 transition-all appearance-none cursor-pointer"
+                >
+                  {['01','02','03','04','05','06','07','08','09','10','11','12'].map(m => <option key={m} value={m} className="bg-black">{m}</option>)}
                 </select>
               </div>
-              <div className="flex-1">
-                <label className="block text-[10px] uppercase font-bold text-gray-500 mb-2 px-1">Ano</label>
-                <input type="number" value={histYear} onChange={(e) => setHistYear(e.target.value)} min="1994" max="2025" className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-white/30 transition-all text-sm" />
+              <div className="md:col-span-1">
+                <label className="text-[10px] font-black uppercase tracking-widest text-white/30 mb-3 block">Ano</label>
+                <input 
+                  type="number" 
+                  value={histParams.year} 
+                  onChange={e => setHistParams(p => ({...p, year: e.target.value}))}
+                  className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-sm font-bold outline-none focus:border-white/30 transition-all"
+                />
               </div>
-              <div className="flex items-end">
-                <button disabled={histLoading} className="w-full md:w-auto bg-white text-black font-bold h-[46px] px-8 rounded-xl hover:bg-gray-200 transition-all disabled:opacity-50 flex items-center justify-center gap-2">
-                  {histLoading ? 'Consultando...' : <><Search size={18} /> Pesquisar Índices</>}
+              <div className="md:col-span-2">
+                <button 
+                  disabled={histLoading} 
+                  className="w-full bg-white text-black h-[58px] rounded-2xl font-black uppercase tracking-[0.2em] text-[11px] hover:bg-gray-200 transition-all disabled:opacity-50 flex items-center justify-center gap-3"
+                >
+                  {histLoading ? <RefreshCcw size={16} className="animate-spin" /> : <><Search size={18}/> Pesquisar</>}
                 </button>
               </div>
             </form>
 
-            {histData ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <div className="bg-white/5 p-6 rounded-2xl border border-white/5">
-                  <p className="text-xs text-gray-500 mb-1">IPCA ({histData.period})</p>
-                  <p className="text-2xl font-bold font-montserrat">{histData.ipca}%</p>
-                </div>
-                <div className="bg-white/5 p-6 rounded-2xl border border-white/5">
-                  <p className="text-xs text-gray-500 mb-1">SELIC ({histData.period})</p>
-                  <p className="text-2xl font-bold font-montserrat">{histData.selic}%</p>
-                </div>
-                <div className="bg-white/5 p-6 rounded-2xl border border-white/5">
-                  <p className="text-xs text-gray-500 mb-1">CDI ({histData.period})</p>
-                  <p className="text-2xl font-bold font-montserrat">{histData.cdi}%</p>
-                </div>
-              </div>
-            ) : !histLoading && (
-              <div className="text-center py-10 opacity-30">
-                <Calendar size={48} className="mx-auto mb-4" />
-                <p>Consulte índices históricos e eles serão salvos no seu perfil.</p>
+            {histData && (
+              <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-6 animate-in fade-in slide-in-from-top-5">
+                {[
+                  { label: 'IPCA', val: histData.ipca },
+                  { label: 'SELIC', val: histData.selic },
+                  { label: 'CDI', val: histData.cdi }
+                ].map(item => (
+                  <div key={item.label} className="bg-white/5 border border-white/5 p-8 rounded-3xl">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-white/30 mb-2">{item.label}</p>
+                    <p className="text-4xl font-montserrat font-black">{item.val}%</p>
+                  </div>
+                ))}
+                {histData.sources && (
+                  <div className="col-span-full pt-6 flex flex-wrap gap-2 border-t border-white/5">
+                    {histData.sources.map((s, i) => (
+                      <a key={i} href={s.uri} target="_blank" className="text-[10px] font-bold text-white/40 hover:text-white px-3 py-1.5 bg-white/5 rounded-full transition-all flex items-center gap-2">
+                        <ExternalLink size={10}/> {s.title}
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
         </section>
 
-        {/* Section 3: Simulator */}
-        <section id="simulator" className="mb-20 scroll-mt-28">
-          <div className="flex items-center justify-between mb-8">
-            <div className="flex items-center gap-3">
-              <Calculator className="text-gray-400" />
-              <h2 className="text-2xl font-montserrat font-bold">Simulador de Rentabilidade</h2>
+        {/* Simulator Section */}
+        <section id="simulator" className="mb-24 scroll-mt-32">
+          <div className="flex items-center gap-4 mb-10">
+            <div className="w-10 h-10 liquid-glass rounded-xl flex items-center justify-center">
+              <Calculator size={20} className="text-white/60" />
             </div>
-            {simulation && (
-              <button 
-                onClick={handleSaveSimulation}
-                className="flex items-center gap-2 text-xs font-bold text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 px-4 py-2 rounded-full border border-white/10 transition-all"
-              >
-                <Save size={14} /> Salvar Simulação
-              </button>
-            )}
+            <h2 className="text-3xl font-montserrat font-black tracking-tighter uppercase">Simulador de Rentabilidade</h2>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
             <div className="lg:col-span-1 space-y-6">
-              <div className="glass p-8 rounded-3xl border-l-4 border-l-white">
-                <div className="mb-6">
-                  <label className="block text-xs uppercase font-bold text-gray-400 mb-3">Taxa Bruta (% a.a.)</label>
-                  <div className="relative">
-                    <input type="number" step="0.1" value={grossRate} onChange={(e) => setGrossRate(parseFloat(e.target.value) || 0)} className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-2xl font-black font-montserrat outline-none focus:border-white/30 transition-all pr-12" />
-                    <span className="absolute right-5 top-1/2 -translate-y-1/2 text-gray-500 font-bold">%</span>
-                  </div>
+              <div className="liquid-glass p-10 rounded-[2.5rem] border-l-8 border-l-white">
+                <div className="mb-8">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-white/30 mb-3 block">Taxa Bruta (% a.a.)</label>
+                  <input 
+                    type="number" step="0.1" 
+                    value={simParams.grossRate} 
+                    onChange={e => setSimParams(p => ({...p, grossRate: parseFloat(e.target.value) || 0}))}
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-5 text-4xl font-montserrat font-black outline-none focus:border-white/30"
+                  />
                 </div>
-
-                <div className="mb-6">
-                  <label className="block text-xs uppercase font-bold text-gray-400 mb-3">Período (Meses)</label>
-                  <input type="range" min="1" max="60" value={periodMonths} onChange={(e) => setPeriodMonths(parseInt(e.target.value))} className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-white mb-2" />
-                  <div className="flex justify-between text-[10px] font-bold text-gray-500">
-                    <span>1 Mês</span>
-                    <span className="text-white bg-white/10 px-2 py-1 rounded">{periodMonths} Meses</span>
-                    <span>60 Meses</span>
-                  </div>
+                <div className="mb-8">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-white/30 mb-3 block">Meses: {simParams.months}</label>
+                  <input 
+                    type="range" min="1" max="60" 
+                    value={simParams.months} 
+                    onChange={e => setSimParams(p => ({...p, months: parseInt(e.target.value)}))}
+                    className="w-full accent-white"
+                  />
                 </div>
-
                 <div>
-                  <label className="block text-xs uppercase font-bold text-gray-400 mb-3">IPCA Projetado (% a.a.)</label>
-                  <input type="number" step="0.01" value={customIPCA} onChange={(e) => setCustomIPCA(parseFloat(e.target.value) || 0)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-white/30 transition-all text-lg font-bold font-montserrat" />
+                  <label className="text-[10px] font-black uppercase tracking-widest text-white/30 mb-3 block">Projeção Inflação (% a.a.)</label>
+                  <input 
+                    type="number" step="0.1" 
+                    value={simParams.ipca} 
+                    onChange={e => setSimParams(p => ({...p, ipca: parseFloat(e.target.value) || 0}))}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-lg font-bold font-montserrat"
+                  />
                 </div>
               </div>
             </div>
 
             <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="glass p-8 rounded-3xl flex flex-col justify-between">
+              <div className="liquid-glass p-10 rounded-[3rem] flex flex-col justify-between">
                 <div>
-                  <span className="text-xs uppercase font-bold tracking-widest text-gray-500 mb-1 block">Rendimento Líquido</span>
-                  <h4 className="text-4xl font-black font-montserrat text-white">{simulation?.netRate.toFixed(2)}% <span className="text-lg font-medium opacity-40">a.a.</span></h4>
+                  <p className="text-[11px] font-black uppercase tracking-[0.2em] text-white/30 mb-2">Taxa Líquida (Pós IR)</p>
+                  <h4 className="text-6xl font-montserrat font-black">{simulation?.netRate.toFixed(2)}% <span className="text-xl opacity-20">a.a.</span></h4>
                 </div>
-                <p className="text-xs text-gray-400 mt-8 pt-6 border-t border-white/5">Valor descontando IR de {simulation?.taxRate.toFixed(1)}%.</p>
+                <p className="text-[10px] font-bold text-white/20 uppercase mt-10 pt-6 border-t border-white/5 italic">
+                  Alíquota estimada de {simulation?.taxRate.toFixed(1)}% de IR.
+                </p>
               </div>
 
-              <div className="bg-white text-black p-8 rounded-3xl flex flex-col justify-between shadow-2xl">
+              <div className="bg-white text-black p-10 rounded-[3rem] flex flex-col justify-between shadow-[0_20px_60px_-15px_rgba(255,255,255,0.1)]">
                 <div>
-                  <span className="text-xs uppercase font-bold tracking-widest opacity-50 mb-1 block">Rendimento Real Líquido</span>
-                  <h4 className="text-5xl font-black font-montserrat">{simulation?.realNetRate.toFixed(2)}%</h4>
+                  <p className="text-[11px] font-black uppercase tracking-[0.2em] opacity-40 mb-2">Ganho Real (Poder Compra)</p>
+                  <h4 className="text-7xl font-montserrat font-black tracking-tighter">{simulation?.realNetRate.toFixed(2)}%</h4>
                 </div>
-                <p className="text-xs font-medium opacity-70 mt-8 pt-6 border-t border-black/10">Este é o ganho real de poder de compra.</p>
+                <p className="text-[10px] font-black uppercase opacity-40 mt-10 pt-6 border-t border-black/10">Rentabilidade acima da inflação.</p>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Section 4: User Profile / History */}
+        {/* Historico no Perfil */}
         {user && (
-          <section id="profile" className="mb-20 pt-10 border-t border-white/5 scroll-mt-28">
-            <div className="flex items-center gap-3 mb-8">
-              <HistoryIcon className="text-gray-400" />
-              <h2 className="text-2xl font-montserrat font-bold">Meu Histórico de Atividades</h2>
+          <section id="profile" className="mb-24 pt-16 border-t border-white/5">
+            <div className="flex items-center gap-4 mb-10">
+              <HistoryIcon size={24} className="text-white/60" />
+              <h2 className="text-3xl font-montserrat font-black tracking-tighter uppercase">Minha Atividade</h2>
             </div>
-            
-            <UserHistory 
-              simulations={savedSimulations} 
-              searches={savedSearches}
-              onDeleteSim={(id) => {
-                const updated = savedSimulations.filter(s => s.id !== id);
-                setSavedSimulations(updated);
-                localStorage.setItem(`ai_sims_${user.id}`, JSON.stringify(updated));
-              }}
-              onDeleteSearch={(id) => {
-                const updated = savedSearches.filter(s => s.id !== id);
-                setSavedSearches(updated);
-                localStorage.setItem(`ai_searches_${user.id}`, JSON.stringify(updated));
-              }}
-            />
+            <UserHistory simulations={savedSimulations} searches={savedSearches} onDeleteSim={id => setSavedSimulations(s => s.filter(x => x.id !== id))} onDeleteSearch={id => setSavedSearches(s => s.filter(x => x.id !== id))} />
           </section>
         )}
       </main>
 
-      <footer className="mt-20 border-t border-white/5 py-12 px-6">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-8 opacity-60">
-          <Logo className="grayscale" />
-          <p className="text-xs text-gray-500">© 2024 Aspirante Investidor. Hub Financeiro Inteligente.</p>
-          <div className="flex gap-4">
-            <DollarSign size={18} />
-            <Bitcoin size={18} />
-          </div>
-        </div>
+      <footer className="mt-40 py-20 border-t border-white/5 text-center opacity-30">
+        <Logo className="mx-auto mb-6 grayscale scale-75" />
+        <p className="text-[10px] font-black uppercase tracking-[0.3em]">Hub Aspirante Investidor &copy; 2024</p>
       </footer>
     </div>
   );

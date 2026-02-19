@@ -4,42 +4,59 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Aspirante Investidor</title>
+    <title>Aspirante Investidor - Hub Financeiro</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
     <style>
+      :root {
+        --graphite: #0a0b0d;
+        --ice-white: #f8fafc;
+        --glass-bg: rgba(255, 255, 255, 0.02);
+        --glass-border: rgba(255, 255, 255, 0.08);
+      }
       body {
-        font-family: 'Inter', sans-serif;
-        background-color: #0f1115;
-        color: #f8fafc;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        background-color: var(--graphite);
+        color: var(--ice-white);
         margin: 0;
+        overflow-x: hidden;
       }
       .font-montserrat {
         font-family: 'Montserrat', sans-serif;
       }
-      .glass {
-        background: rgba(255, 255, 255, 0.03);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.1);
+      .liquid-glass {
+        background: var(--glass-bg);
+        backdrop-filter: blur(20px) saturate(180%);
+        -webkit-backdrop-filter: blur(20px) saturate(180%);
+        border: 1px solid var(--glass-border);
+        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
       }
-      .glass-hover:hover {
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        transition: all 0.3s ease;
+      .liquid-glass-hover:hover {
+        background: rgba(255, 255, 255, 0.05);
+        border-color: rgba(255, 255, 255, 0.15);
+        transform: translateY(-2px);
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      /* Efeito de luz de fundo */
+      .bg-glow {
+        position: fixed;
+        width: 600px;
+        height: 600px;
+        background: radial-gradient(circle, rgba(255,255,255,0.03) 0%, rgba(0,0,0,0) 70%);
+        top: -200px;
+        right: -200px;
+        z-index: -1;
+        pointer-events: none;
       }
       ::-webkit-scrollbar {
-        width: 8px;
+        width: 6px;
       }
       ::-webkit-scrollbar-track {
-        background: #1a1c23;
+        background: var(--graphite);
       }
       ::-webkit-scrollbar-thumb {
-        background: #3f4451;
-        border-radius: 4px;
-      }
-      ::-webkit-scrollbar-thumb:hover {
-        background: #4b5563;
+        background: #2d3139;
+        border-radius: 10px;
       }
     </style>
   <script type="importmap">
@@ -57,6 +74,7 @@
 </script>
 </head>
   <body>
+    <div class="bg-glow"></div>
     <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
   </body>

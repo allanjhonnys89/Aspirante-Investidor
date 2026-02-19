@@ -2,7 +2,17 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { HistoricalData, MarketIndicator, Currency, CryptoAsset, GroundingSource } from "../types";
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+// Helper to extract JSON from text which might contain surrounding markdown or commentary from search grounding
+const safeJsonParse = (text: string) => {
+  try {
+    const jsonMatch = text.match(/```json\n([\s\S]*?)\n```/) || text.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
+    const cleanText = jsonMatch ? (jsonMatch[1] || jsonMatch[0]) : text;
+    return JSON.parse(cleanText);
+  } catch (e) {
+    console.error("Failed to parse JSON response:", e);
+    return null;
+  }
+};
 
 const extractSources = (response: any): GroundingSource[] => {
   return response.candidates?.[0]?.groundingMetadata?.groundingChunks?.map((chunk: any) => ({
@@ -12,6 +22,8 @@ const extractSources = (response: any): GroundingSource[] => {
 };
 
 export const getMarketData = async () => {
+  // Initialize right before call to ensure latest context/API key
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   const response = await ai.models.generateContent({
     model: 'gemini-3-flash-preview',
     contents: "Qual o valor ATUAL e REAL hoje da taxa Selic, do CDI e do IPCA acumulado de 12 meses no Brasil? Retorne em JSON.",
@@ -33,17 +45,16 @@ export const getMarketData = async () => {
     }
   });
 
-  try {
-    const data = JSON.parse(response.text) as MarketIndicator[];
-    const sources = extractSources(response);
-    return data.map(item => ({ ...item, sources }));
-  } catch (e) {
-    console.error("Error parsing market data", e);
-    return [];
-  }
+  const rawText = response.text || '';
+  const data = safeJsonParse(rawText) as MarketIndicator[];
+  if (!data) return [];
+  
+  const sources = extractSources(response);
+  return data.map(item => ({ ...item, sources }));
 };
 
 export const getExchangeRates = async (): Promise<Currency[]> => {
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   const response = await ai.models.generateContent({
     model: 'gemini-3-flash-preview',
     contents: "Qual a cotação de fechamento ou tempo real atual para USD/BRL, EUR/BRL, GBP/BRL e JPY/BRL? Retorne JSON.",
@@ -65,17 +76,16 @@ export const getExchangeRates = async (): Promise<Currency[]> => {
     }
   });
 
-  try {
-    const data = JSON.parse(response.text) as Currency[];
-    const sources = extractSources(response);
-    return data.map(item => ({ ...item, sources }));
-  } catch (e) {
-    console.error("Error parsing exchange rates", e);
-    return [];
-  }
+  const rawText = response.text || '';
+  const data = safeJsonParse(rawText) as Currency[];
+  if (!data) return [];
+  
+  const sources = extractSources(response);
+  return data.map(item => ({ ...item, sources }));
 };
 
 export const getCryptoRates = async (): Promise<CryptoAsset[]> => {
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   const response = await ai.models.generateContent({
     model: 'gemini-3-flash-preview',
     contents: "Qual o preço atual em USD e a variação 24h para Bitcoin (BTC), Ethereum (ETH) e Solana (SOL)? Retorne JSON.",
@@ -99,17 +109,16 @@ export const getCryptoRates = async (): Promise<CryptoAsset[]> => {
     }
   });
 
-  try {
-    const data = JSON.parse(response.text) as CryptoAsset[];
-    const sources = extractSources(response);
-    return data.map(item => ({ ...item, sources }));
-  } catch (e) {
-    console.error("Error parsing crypto rates", e);
-    return [];
-  }
+  const rawText = response.text || '';
+  const data = safeJsonParse(rawText) as CryptoAsset[];
+  if (!data) return [];
+  
+  const sources = extractSources(response);
+  return data.map(item => ({ ...item, sources }));
 };
 
 export const getHistoricalIndicators = async (month: string, year: string): Promise<HistoricalData | null> => {
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   const prompt = `Atue como um especialista financeiro brasileiro. Busque os valores históricos de IPCA, SELIC e CDI para o período de ${month}/${year}. Retorne apenas JSON.`;
 
   const response = await ai.models.generateContent({
@@ -131,9 +140,11 @@ export const getHistoricalIndicators = async (month: string, year: string): Prom
     }
   });
 
-  try {
-    return JSON.parse(response.text) as HistoricalData;
-  } catch (e) {
-    return null;
-  }
+  const rawText = response.text || '';
+  const data = safeJsonParse(rawText) as HistoricalData;
+  if (!data) return null;
+
+  // Extract sources as per requirement for all search grounded tools
+  const sources = extractSources(response);
+  return { ...data, sources };
 };
